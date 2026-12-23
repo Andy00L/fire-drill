@@ -16,6 +16,10 @@ jobs:
   contract:
     name: Seal contract
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     defaults:
       run:
         working-directory: contracts
@@ -28,9 +32,14 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - run: stellar contract build --locked --out-dir ../wasm
+      - run: stellar contract build --locked --meta source_repo=github:${{ github.repository }} --out-dir ../wasm
       - uses: actions/upload-artifact@v7
         with:
           name: fire-seal-wasm
           path: wasm/fire_seal.wasm
           if-no-files-found: error
+      - name: Sign where the compiled contract came from
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: wasm/fire_seal.wasm
