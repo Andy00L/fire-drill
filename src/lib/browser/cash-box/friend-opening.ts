@@ -34,6 +34,17 @@ export type Opening = {
 
 const transferSchema = z.tuple([z.string(), z.string(), z.bigint()]);
 
+const findBoxCredentials = (credentials: xdr.SorobanCredentials) => {
+  switch (credentials.type) {
+    case "sorobanCredentialsAddress":
+      return credentials.address;
+    case "sorobanCredentialsAddressV2":
+      return credentials.addressV2;
+    default:
+      return null;
+  }
+};
+
 const readSigners = (signature: xdr.ScVal): ContractSigner[] => {
   if (signature.type !== "scvMap") return [];
   const signers = signature.map?.find(({ key }) => key.type === "scvSymbol" && key.sym.toString() === "signers")?.val;
@@ -44,9 +55,8 @@ export const readOpening = (authorization: string): Outcome<Opening, "not-a-paym
   try {
     const { credentials, rootInvocation } = xdr.SorobanAuthorizationEntry.fromXdr(authorization, "base64");
     const approved = rootInvocation.function;
-    if (credentials.type !== "sorobanCredentialsAddressV2" && credentials.type !== "sorobanCredentialsAddress") {
-      return fail("not-a-payment", `Unexpected credentials: ${credentials.type}`);
-    }
+    const box = findBoxCredentials(credentials);
+    if (!box) return fail("not-a-payment", `Unexpected credentials: ${credentials.type}`);
     if (approved.type !== "sorobanAuthorizedFunctionTypeContractFn" || rootInvocation.subInvocations.length > 0) {
       return fail("not-a-payment", "The request does more than one thing");
     }
@@ -58,7 +68,6 @@ export const readOpening = (authorization: string): Outcome<Opening, "not-a-paym
     }
 
     const [boxId, recipient, units] = transferSchema.parse(args.map((argument) => scValToNative(argument)));
-    const box = credentials.type === "sorobanCredentialsAddressV2" ? credentials.addressV2 : credentials.address;
     if (Address.fromScAddress(box.address).toString() !== boxId) {
       return fail("not-a-payment", "The request is signed for another box");
     }
@@ -113,9 +122,8 @@ type Signing = {
 
 const findExpiration = async (authorization: string) => {
   const { credentials } = xdr.SorobanAuthorizationEntry.fromXdr(authorization, "base64");
-  const alreadySet =
-    credentials.type === "sorobanCredentialsAddressV2" ? credentials.addressV2.signatureExpirationLedger : 0;
-  return alreadySet || (await ledger.getLatestLedger()).sequence + LEDGERS_PER_DAY;
+  const setByFirstFriend = findBoxCredentials(credentials)?.signatureExpirationLedger;
+  return setByFirstFriend || (await ledger.getLatestLedger()).sequence + LEDGERS_PER_DAY;
 };
 
 /** Adds one friend's fingerprint. The request stays valid for a day after the first one. */
@@ -125,7 +133,7 @@ export const signOpening = async ({
   signers,
   passkeys,
   rpId,
-}: Signing): Promise<Outcome<string, "network" | "not-tapped">> => {
+}: Signing): Promise<Outcome<string, "not-tapped" | "not-signed">> => {
   try {
     const expiration = await findExpiration(authorization);
     const { authDigest } = computeEntryAuthDigest(
@@ -146,7 +154,7 @@ export const signOpening = async ({
       }),
     );
   } catch (error) {
-    return fail("network", describeError(error));
+    return fail("not-signed", describeError(error));
   }
 };
 

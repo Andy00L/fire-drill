@@ -1,5 +1,5 @@
 import { nativeToScVal } from "@stellar/stellar-sdk";
-import type { ContractSigner } from "smart-account-kit";
+import { createExternalSigner, type ContractSigner } from "smart-account-kit";
 import { z } from "zod";
 import { fail, succeed, type Outcome } from "@/lib/shared/outcome";
 import { readContract, type ReadFailure } from "@/lib/shared/stellar/ledger";
@@ -17,6 +17,6 @@ export const readFriendsOfBox = async (
   if (!rule.ok) return rule;
   const parsed = ruleSchema.safeParse(rule.value);
   return parsed.success
-    ? succeed(parsed.data.signers.map(([tag, verifierId, key]) => ({ tag, values: [verifierId, Buffer.from(key)] })))
+    ? succeed(parsed.data.signers.map(([, verifierId, key]) => createExternalSigner(verifierId, key)))
     : fail("unknown-rule", parsed.error.message);
 };

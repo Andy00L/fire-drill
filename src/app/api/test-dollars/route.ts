@@ -13,6 +13,6 @@ export async function POST(request: Request) {
   if (!box.ok) return Response.json(box, { status: 403 });
 
   const gift = await giveTestDollars(box.value);
-  if (!gift.ok) console.warn(`[giveTestDollars] refused: ${gift.reason}`);
+  if (!gift.ok) console.warn(`[giveTestDollars] ${gift.reason}: ${gift.detail.slice(0, 200)}`);
   return Response.json(gift, { status: gift.ok ? 200 : 503 });
 }

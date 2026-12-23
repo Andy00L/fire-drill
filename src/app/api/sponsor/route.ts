@@ -10,7 +10,7 @@ const requestSchema = z.object({ func: z.string(), auth: z.array(z.string()).max
 
 /** The answer has the shape that RelayerClient in smart-account-kit reads. */
 const refuse = (status: number, { reason, detail }: Failure<string>) => {
-  console.warn(`[sponsorCall] refused: ${reason}`);
+  console.warn(`[sponsorCall] ${reason}: ${detail.slice(0, 200)}`);
   return Response.json({ success: false, error: detail, errorCode: reason }, { status });
 };
 
