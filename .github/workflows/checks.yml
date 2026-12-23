@@ -43,3 +43,17 @@ jobs:
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: wasm/fire_seal.wasm
+
+  app:
+    name: App
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun test
+      - run: bun run build

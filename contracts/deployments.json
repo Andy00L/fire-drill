@@ -1,0 +1,9 @@
+{
+  "testnet": {
+    "fireSeal": "CCQ3QFZMCSBAIIABSKKBXI2IJFVLTNLPC5A5MV7E2NRJZE4OVALMBCID",
+    "fireSealWasmSha256": "f4b0d6e59cb69d8b3ffb4f53830ab017c38cb079e09fcd72b87cb651f5106b3e",
+    "builtFromCommit": "1d531d9",
+    "uploadTransaction": "026cc4a297c612e9ee4746764c5702da82c359fff3ff681c93bfa609e63a5272",
+    "deployTransaction": "677a311906535c9537c2f531c5c61596e6d2d06391aef9adc59cf43327369244"
+  }
+}
