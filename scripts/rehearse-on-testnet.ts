@@ -1,6 +1,6 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, randomBytes, utf8ToBytes } from "@noble/hashes/utils.js";
-import { Asset, Contract, Keypair, nativeToScVal } from "@stellar/stellar-sdk";
+import { Asset, Contract, Keypair, nativeToScVal, type xdr } from "@stellar/stellar-sdk";
 import { MemoryStorage } from "smart-account-kit";
 import { POST as sponsorCall } from "@/app/api/sponsor/route";
 import { POST as giveTestDollars } from "@/app/api/test-dollars/route";
@@ -22,8 +22,8 @@ import type { Outcome } from "@/lib/shared/outcome";
 import { climbToRoot, hashLeaf, hashTree, proveLeaf } from "@/lib/shared/seal/evidence-tree";
 import { readSealDate } from "@/lib/shared/seal/seal-date";
 import { readDollarCents } from "@/lib/shared/stellar/dollars";
-import { addressToScVal } from "@/lib/shared/stellar/ledger";
-import { linkToTransaction, STELLAR } from "@/lib/shared/stellar/network";
+import { addressToScVal, ledger } from "@/lib/shared/stellar/ledger";
+import { linkToTransaction, SEAL_CONTRACT_ID, STELLAR } from "@/lib/shared/stellar/network";
 import { createSoftwarePasskey } from "./software-passkey";
 
 const ORIGIN = "http://localhost:3000";
@@ -133,20 +133,37 @@ const rehearseCashBox = async () => {
   say(`Sam's box: $${expectSuccess("Balance", left) / 100}. Maya's box: $${expectSuccess("Balance", received) / 100}`);
 };
 
-const rehearseTheft = async () => {
-  const [payer = stop("Theft", "no payer")] = drawPayers();
-  const thief = Keypair.random().publicKey();
-  const theft = new Contract(Asset.native().contractId(STELLAR.passphrase)).call(
-    "transfer",
-    addressToScVal(payer.publicKey()),
-    addressToScVal(thief),
-    nativeToScVal(10_000_000n, { type: "i128" }),
-  ).body;
-  if (theft.type !== "invokeHostFunction") return stop("Theft", "the call could not be written");
-  const outcome = await sendAndPay([payer], theft.invokeHostFunctionOp.hostFunction, []);
-  expectRefusal("A thief asks our fee payer for its own money", outcome, "Auth");
+const writeCall = (contractId: string, functionName: string, ...args: xdr.ScVal[]) => {
+  const { body } = new Contract(contractId).call(functionName, ...args);
+  return body.type === "invokeHostFunction"
+    ? body.invokeHostFunctionOp.hostFunction
+    : stop(functionName, "the call could not be written");
 };
 
-await Promise.all([rehearseSeal(), rehearseCashBox(), rehearseTheft()]);
+const rehearseTheft = async () => {
+  const [payer = stop("Theft", "no payer")] = drawPayers();
+  const theft = writeCall(
+    Asset.native().contractId(STELLAR.passphrase),
+    "transfer",
+    addressToScVal(payer.publicKey()),
+    addressToScVal(Keypair.random().publicKey()),
+    nativeToScVal(10_000_000n, { type: "i128" }),
+  );
+  expectRefusal("A thief asks our fee payer for its own money", await sendAndPay([payer], theft, []), "Auth");
+};
+
+const rehearseCollision = async () => {
+  const samePayer = Keypair.random();
+  await ledger.requestAirdrop(samePayer.publicKey());
+  const sealFromSamePayer = () => {
+    const seal = writeCall(SEAL_CONTRACT_ID, "seal", nativeToScVal(randomBytes(32), { type: "bytes" }));
+    return sendAndPay([samePayer, Keypair.random()], seal, []);
+  };
+  const outcomes = await Promise.all([sealFromSamePayer(), sealFromSamePayer()]);
+  outcomes.forEach((outcome) => expectSuccess("Two calls at once", outcome));
+  say("Two people drew the same fee payer at the same moment, and both calls reached the ledger");
+};
+
+await Promise.all([rehearseSeal(), rehearseCashBox(), rehearseTheft(), rehearseCollision()]);
 say("Everything worked");
 process.exit(0);

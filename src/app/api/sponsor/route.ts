@@ -28,6 +28,6 @@ export async function POST(request: Request) {
 
   const sent = await sendAndPay(drawPayers(), call.value.hostFunction, call.value.authorizations);
   return sent.ok
-    ? Response.json({ success: true, data: { hash: sent.value, status: "pending" } })
+    ? Response.json({ success: true, data: { hash: sent.value, status: "confirmed" } })
     : refuse(sent.reason === "refused" ? 422 : 503, sent);
 }
