@@ -1,0 +1,36 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: Seal contract
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts
+      - uses: stellar/stellar-cli@v30.1.0
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: stellar contract build --locked --out-dir ../wasm
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fire-seal-wasm
+          path: wasm/fire_seal.wasm
+          if-no-files-found: error
